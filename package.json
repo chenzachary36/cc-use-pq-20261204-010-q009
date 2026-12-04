@@ -1,0 +1,12 @@
+{
+  "name": "blind-practice-review",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": "22.23.4"},
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.mjs",
+    "build": "node commands/check.mjs",
+    "acceptance": "node --disable-warning=ExperimentalWarning samples/acceptance.mjs"
+  }
+}
