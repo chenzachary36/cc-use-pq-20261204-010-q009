@@ -5,19 +5,27 @@ import { approvedFields, segments } from '../intake/materials.mjs';
 import { eligible } from '../reviewers/credentials.mjs';
 
 export function closeDue(s, roundId, now) {
-  return s.run(`UPDATE assignment SET phase='expired',final_at=?,termination='到期'
+  const round = s.round(roundId);
+  const stale = s.run(`UPDATE assignment SET phase='expired',final_at=?,termination='到期'
     WHERE round_id=? AND ((phase='offered' AND accept_ends<=?) OR (phase='opened' AND due_at<=?))`,
   now, roundId, now, now).changes;
+  const unrevealed = s.run(`UPDATE assignment SET phase='expired',final_at=?,termination='承诺到期未揭示'
+    WHERE round_id=? AND phase='committed' AND ?<=?`, now, roundId, round.review_ends, now).changes;
+  return stale + unrevealed;
 }
 
 export function liveAssignment(row, now) {
-  return row.phase === 'offered' ? now < row.accept_ends : row.phase === 'opened' && now < row.due_at;
+  return row.phase === 'offered' ? now < row.accept_ends :
+    ['opened', 'committed'].includes(row.phase) ? now < row.due_at : false;
 }
 
 export function liveSeats(s, file, now) {
-  const rows = s.all(`SELECT a.*,o.disputed_at FROM assignment a
+  const rows = s.all(`SELECT a.*,o.disputed_at,r.review_ends AS round_ends FROM assignment a
+    JOIN round r ON r.id=a.round_id
     LEFT JOIN opinion o ON o.assignment_id=a.id WHERE a.case_id=? ORDER BY a.id`, file);
-  return rows.filter((row) => liveAssignment(row, now) || (row.phase === 'filed' && row.disputed_at === null));
+  return rows.filter((row) => liveAssignment(row, now) ||
+    (row.phase === 'committed' && now < row.round_ends) ||
+    (row.phase === 'filed' && row.disputed_at === null));
 }
 
 export function blockAssignments(s, scope, value, reason, now) {

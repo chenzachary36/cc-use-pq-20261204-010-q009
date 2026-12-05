@@ -11,18 +11,21 @@ function summarize(s, file, round, at) {
     return { label: file.label, action: file.status === 'sealed' ? 'consent-needed' : 'closed', release: issued?.id ?? null };
   }
   const seats = liveSeats(s, file.id, at);
-  const holding = seats.filter((row) => row.phase !== 'filed').length;
+  const holding = seats.filter((row) => ['offered', 'opened'].includes(row.phase)).length;
+  const pledged = seats.filter((row) => row.phase === 'committed').length;
   const eligible = qualifiedOpinions(s, file.id);
   const positive = eligible.filter((item) => item.verdict === 'ready').length;
   const enough = eligible.length >= round.quorum;
   const split = eligible.length > 0 && positive * 2 === eligible.length;
   let action;
   if (holding) action = 'waiting-review';
+  else if (!enough && pledged) action = 'awaiting-reveal';
   else if (!enough) action = 'assign';
   else if (split) action = seats.length >= round.seat_cap ? 'unresolved' : 'needs-another-school';
   else if (at < round.intake_ends) action = 'waiting-intake';
   else action = issued ? 'ready-to-replace' : 'ready-to-issue';
-  return { label: file.label, action, holding, opinions: eligible.length, release: issued?.id ?? null };
+  return { label: file.label, action, holding, committed: pledged, opinions: eligible.length,
+    release: issued?.id ?? null };
 }
 
 export function roundDocket(s, raw, ctx) {

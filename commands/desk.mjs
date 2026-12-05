@@ -11,7 +11,7 @@ import { createRound, describeRound } from '../intake/rounds.mjs';
 import { grantConsent, listCases, storeMaterial } from '../intake/materials.mjs';
 import { addSeat, expireRoundSeats, releaseSeat } from '../panels/seats.mjs';
 import { authorizeDisclosure, openSeat, renderDisclosure } from '../panels/access.mjs';
-import { fileOpinion, opinionProof } from '../panels/opinions.mjs';
+import { commitOpinion, opinionProof, revealOpinion } from '../panels/opinions.mjs';
 import { panelStatus } from '../panels/dashboard.mjs';
 import { accessHistory } from '../panels/custody.mjs';
 import { openRoster } from '../panels/availability.mjs';
@@ -27,7 +27,7 @@ const requests = new Map([
   ['create-round', createRound], ['store-material', storeMaterial], ['grant-consent', grantConsent],
   ['withdraw-case', withdrawCase], ['add-seat', addSeat], ['release-seat', releaseSeat],
   ['expire-round-seats', expireRoundSeats], ['open-seat', openSeat], ['view-material', authorizeDisclosure],
-  ['file-opinion', fileOpinion], ['publish', publish],
+  ['commit-opinion', commitOpinion], ['reveal-opinion', revealOpinion], ['publish', publish],
   ['accept-release', acceptRelease], ['respond-to-restriction', respondToRestriction],
 ]);
 

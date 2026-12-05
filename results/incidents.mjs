@@ -26,7 +26,10 @@ export function discontinue(s, raw, ctx) {
   shape(raw, ['kind', 'credential', 'mode', 'reason']);
   const key = closeCredential(s, raw.credential, raw.mode, raw.reason, ctx);
   const stopped = blockAssignments(s, 'credential', key.id, '凭据停止新办理', ctx.now);
-  if (raw.mode === 'retired') return { credential: key.id, stopped, disputed: [], limited: [] };
+  const pledged = s.all(`SELECT c.id FROM commitment c JOIN assignment a ON a.id=c.assignment_id
+    WHERE c.credential=? AND c.superseded_at IS NULL AND a.phase='committed' ORDER BY c.id`, key.id)
+    .map((row) => row.id);
+  if (raw.mode === 'retired') return { credential: key.id, stopped, pledged, disputed: [], limited: [] };
   const exact = code(key.id);
   const reason = words(raw.reason, 400);
   const affected = s.all('SELECT id FROM opinion WHERE credential=? AND disputed_at IS NULL ORDER BY id', exact);
@@ -35,5 +38,5 @@ export function discontinue(s, raw, ctx) {
   const releases = s.all(`SELECT DISTINCT e.release_id AS id FROM endorsement e JOIN opinion o ON o.id=e.opinion_id
     WHERE o.credential=? ORDER BY e.release_id`, exact);
   const limited = restrict(s, releases, '所用评阅人凭据的来源存疑', ctx.now);
-  return { credential: key.id, stopped, disputed: affected.map((row) => row.id), limited };
+  return { credential: key.id, stopped, pledged, disputed: affected.map((row) => row.id), limited };
 }

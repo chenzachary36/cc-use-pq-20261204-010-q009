@@ -23,7 +23,8 @@ function fit(row, file, round, seats, loads, now, deniedSchools) {
   if (seats.some((item) => item.school_id === row.school_id || item.reviewer === row.reviewer)) return 'represented';
   if (seats.length >= round.seat_cap) return 'panel-full';
   if ((loads.get(row.reviewer) ?? 0) >= round.reviewer_cap) return 'reviewer-at-capacity';
-  if (due - now < 2) return 'no-acceptance-window';
+  const deadline = now < round.commit_ends ? Math.min(due, round.commit_ends) : due;
+  if (deadline - now < 2) return 'no-acceptance-window';
   return null;
 }
 

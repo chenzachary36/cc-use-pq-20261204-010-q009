@@ -122,6 +122,7 @@ test('拒绝不满足独立席位数量的业务轮次与未登记回避机构',
   reject(book, 'chair', 'oversize', 2, six, 'round_independence');
   reject(book, 'chair', 'bad-topic', 2, roundInput({ topic: 'unknown' }), 'choice');
   reject(book, 'chair', 'bad-window', 2, roundInput({ reviewEnds: at(15) }), 'round_window');
+  reject(book, 'chair', 'bad-commit', 2, roundInput({ commitEnds: at(10) }), 'round_window');
   const result = book.put('review', 'chair', 2, roundInput());
   assert.equal(result.quorum, 2);
   assert.equal(book.query('round', { round: 'review' }, 3, 'chair').state, 'scheduled');

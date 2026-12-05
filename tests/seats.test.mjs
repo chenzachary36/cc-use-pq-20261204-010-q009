@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { at, assign, caseReady, collect, openInput, opinion, opinionInput, readInput, signed } from '../samples/workflow.mjs';
+import { at, assign, caseReady, collect, commitInput, openInput, pledge, readInput, reveal, revealInput, signed } from '../samples/workflow.mjs';
 import { panel, refuseQuery, reject } from './support.mjs';
 
 const seatInput = (credential, acceptUntil, file = 'case-a') => ({
@@ -80,28 +80,43 @@ test('释放与到期各自腾出名额，原已授权访问范围仍可历史�
   assert.equal(historical.disclosures[0].disclosure, existing.id);
 });
 
-test('票据须关联实际领取记录，签署意见不得换范围或被另一人重发', (t) => {
+test('承诺绑定实际领取记录，截止前可合规重试，揭示不得换内容或由他人代发', (t) => {
   const { book, anna, bai } = panel(t);
   const one = assign(book, 'one', anna, 6);
   const two = assign(book, 'two', bai, 6);
   const readOne = collect(book, one, 7);
   const readTwo = collect(book, two, 7);
-  const cross = opinionInput(one, 'finished', readTwo);
-  reject(book, 'anna', 'finished', 7, cross, 'missing');
-  const good = opinionInput(one, 'finished', readOne);
+  const cross = commitInput(one, 'finished', readTwo);
+  reject(book, 'anna', 'finished', 7, cross.input, 'missing');
+  const { input: good, word } = commitInput(one, 'finished', readOne);
   reject(book, 'bai', 'finished', 7, good, 'assignment_scope');
-  reject(book, 'anna', 'finished', 7, { ...good, explanation: '擅自改写意见' }, 'proof_binding');
+  reject(book, 'anna', 'finished', 7, { ...good, commitment: '0'.repeat(64) }, 'proof_binding');
   const confirmed = book.submit('finished', 'anna', 7, good);
-  assert.equal(confirmed.result.received, true);
-  const later = book.submit('finished', 'anna', 8, good);
+  assert.equal(confirmed.result.ballot, word.ballot);
+  assert.equal(confirmed.result.replaced, null);
+  assert.equal(confirmed.result.revealAfter, at(45));
+  reject(book, 'anna', 'read-again', 8, readInput(one, 'read-again'), 'assignment_scope');
+  const retry = commitInput(one, 'finished-v2', readOne, 'revise');
+  assert.equal(book.put('finished-v2', 'anna', 8, retry.input).replaced, 'finished');
+  reject(book, 'anna', 'reveal-old', 46, revealInput(word, 'reveal-old'), 'commitment_superseded');
+  reject(book, 'anna', 'reveal-early', 44, revealInput(retry.word, 'reveal-early'), 'reveal_window');
+  const altered = revealInput({ ...retry.word, verdict: 'ready' }, 'reveal-bad');
+  reject(book, 'anna', 'reveal-bad', 46, altered, 'reveal_mismatch');
+  reject(book, 'bai', 'reveal-one', 46, revealInput(retry.word, 'reveal-one'), 'assignment_scope');
+  const shown = book.submit('reveal-one', 'anna', 46, revealInput(retry.word, 'reveal-one'));
+  assert.equal(shown.result.received, true);
+  assert.equal(shown.result.state, 'accepted');
+  const later = book.submit('reveal-one', 'anna', 47, revealInput(retry.word, 'reveal-one'));
   assert.equal(later.repeated, true);
-  assert.equal(later.seq, confirmed.seq);
-  reject(book, 'anna', 'new-after-filed', 8, opinionInput(one, 'new-after-filed', readOne), 'assignment_scope');
-  const proof = book.query('opinion-proof', { opinion: 'finished' }, 8);
+  assert.equal(later.seq, shown.seq);
+  reject(book, 'anna', 'commit-after', 47, commitInput(one, 'commit-after', readOne).input, 'assignment_scope');
+  const proof = book.query('opinion-proof', { opinion: 'reveal-one' }, 47);
   assert.equal(proof.verified, true);
-  assert.equal(proof.digest, confirmed.result.proof);
+  assert.equal(proof.digest, shown.result.proof);
   assert.equal(proof.state, 'accepted');
-  refuseQuery(book, 'opinion-proof', 'bai', 8, { opinion: 'finished' }, 'operator_scope');
+  assert.equal(proof.signed, at(8));
+  assert.equal(proof.revealed, at(46));
+  refuseQuery(book, 'opinion-proof', 'bai', 47, { opinion: 'reveal-one' }, 'operator_scope');
 });
 
 test('受理截止和完稿截止为半开区间，不能超过同意和凭据的公共窗口', (t) => {
@@ -111,13 +126,16 @@ test('受理截止和完稿截止为半开区间，不能超过同意和凭据�
   const first = assign(book, 'first', anna, 6, 'case-a', { acceptUntil: 10 });
   assert.equal(first.due, at(12));
   const material = collect(book, first, 9);
-  reject(book, 'anna', 'out-of-time', 12, opinionInput(first, 'out-of-time', material), 'assignment_scope');
+  reject(book, 'anna', 'out-of-time', 12, commitInput(first, 'out-of-time', material).input, 'assignment_scope');
   const second = assign(book, 'second', bai, 12, 'case-a', { acceptUntil: 13 });
   assert.equal(second.due, at(14));
-  opinion(book, second, 12);
+  const word = pledge(book, second, 12);
   const status = book.query('panel', { case: 'case-a' }, 14);
   assert.equal(status.seats.find((item) => item.assignment === 'first').state, 'expired');
-  assert.equal(status.seats.find((item) => item.assignment === 'second').state, 'filed');
+  assert.equal(status.seats.find((item) => item.assignment === 'second').state, 'committed');
+  reveal(book, word, 46);
+  const revealed = book.query('panel', { case: 'case-a' }, 46);
+  assert.equal(revealed.seats.find((item) => item.assignment === 'second').state, 'filed');
 });
 
 test('同意撤回取消在途访问，已领取摘录不能用原请求号再次取出', (t) => {

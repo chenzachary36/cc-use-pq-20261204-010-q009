@@ -62,13 +62,14 @@ CREATE TABLE IF NOT EXISTS round (
   topic TEXT NOT NULL,
   starts INTEGER NOT NULL,
   intake_ends INTEGER NOT NULL,
+  commit_ends INTEGER NOT NULL,
   review_ends INTEGER NOT NULL,
   quorum INTEGER NOT NULL,
   seat_cap INTEGER NOT NULL,
   reviewer_cap INTEGER NOT NULL,
   lease_ms INTEGER NOT NULL,
   chair TEXT NOT NULL REFERENCES operator(id),
-  CHECK (starts < intake_ends AND intake_ends < review_ends),
+  CHECK (starts < intake_ends AND intake_ends < commit_ends AND commit_ends < review_ends),
   CHECK (quorum <= seat_cap)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS case_file (
@@ -104,7 +105,7 @@ CREATE TABLE IF NOT EXISTS assignment (
   challenge TEXT NOT NULL,
   scope_digest TEXT NOT NULL,
   fields TEXT NOT NULL,
-  phase TEXT NOT NULL CHECK (phase IN ('offered','opened','filed','released','expired','blocked')),
+  phase TEXT NOT NULL CHECK (phase IN ('offered','opened','committed','filed','released','expired','blocked')),
   opened_at INTEGER,
   opening TEXT,
   final_at INTEGER,
@@ -120,6 +121,20 @@ CREATE TABLE IF NOT EXISTS disclosure (
   contents_digest TEXT NOT NULL,
   proof TEXT NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS commitment (
+  id TEXT PRIMARY KEY,
+  assignment_id TEXT NOT NULL REFERENCES assignment(id),
+  case_id TEXT NOT NULL REFERENCES case_file(id),
+  credential TEXT NOT NULL REFERENCES reviewer_key(id),
+  school_id TEXT NOT NULL REFERENCES school(id),
+  committed_at INTEGER NOT NULL,
+  basis TEXT NOT NULL,
+  ballot TEXT NOT NULL,
+  proof TEXT NOT NULL,
+  superseded_at INTEGER
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_commitment ON commitment(assignment_id) WHERE superseded_at IS NULL;
+CREATE INDEX IF NOT EXISTS case_commitments ON commitment(case_id, committed_at);
 CREATE TABLE IF NOT EXISTS opinion (
   id TEXT PRIMARY KEY,
   assignment_id TEXT NOT NULL UNIQUE REFERENCES assignment(id),
@@ -127,7 +142,10 @@ CREATE TABLE IF NOT EXISTS opinion (
   credential TEXT NOT NULL REFERENCES reviewer_key(id),
   school_id TEXT NOT NULL REFERENCES school(id),
   filed_at INTEGER NOT NULL,
+  revealed_at INTEGER NOT NULL,
   basis TEXT NOT NULL,
+  commitment TEXT NOT NULL REFERENCES commitment(id),
+  nonce TEXT NOT NULL,
   verdict TEXT NOT NULL CHECK (verdict IN ('ready','revise')),
   explanation TEXT NOT NULL,
   proof TEXT NOT NULL,

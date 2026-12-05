@@ -1,6 +1,6 @@
 import { digest, need, same } from './shape.mjs';
 import { itemLabel, segments } from '../intake/materials.mjs';
-import { authenticOpinion } from '../panels/opinions.mjs';
+import { authenticCommitment, authenticOpinion } from '../panels/opinions.mjs';
 import { inspectJournal } from './journal.mjs';
 
 function observe(s, sql, code) {
@@ -49,6 +49,20 @@ export function verifyDesk(s, actor, anchor) {
     OR (f.status='withdrawn' AND (f.withdrawn_at IS NULL OR f.withdrawn_at<f.consent_at))`, 'intake_history');
   const opinions = s.all('SELECT * FROM opinion ORDER BY id');
   for (const opinion of opinions) authenticOpinion(s, opinion);
+  const commitments = s.all('SELECT * FROM commitment ORDER BY id');
+  for (const commitment of commitments) authenticCommitment(s, commitment);
+  observe(s, `SELECT assignment_id FROM commitment WHERE superseded_at IS NULL
+    GROUP BY assignment_id HAVING count(*)>1`, 'commitment_integrity');
+  observe(s, `SELECT c.id FROM commitment c JOIN assignment a ON a.id=c.assignment_id
+    JOIN round r ON r.id=a.round_id WHERE c.credential<>a.credential OR c.school_id<>a.school_id
+    OR c.case_id<>a.case_id OR c.committed_at>=a.due_at
+    OR (a.invited_at<r.commit_ends AND c.committed_at>=r.commit_ends)
+    OR (c.superseded_at IS NOT NULL AND c.superseded_at<c.committed_at)`, 'commitment_integrity');
+  observe(s, `SELECT o.id FROM opinion o JOIN assignment a ON a.id=o.assignment_id
+    JOIN round r ON r.id=a.round_id LEFT JOIN commitment c ON c.id=o.commitment
+    WHERE c.id IS NULL OR c.assignment_id<>o.assignment_id OR c.committed_at<>o.filed_at
+    OR c.superseded_at IS NOT NULL OR o.revealed_at<r.commit_ends OR o.revealed_at>=r.review_ends
+    OR o.revealed_at<o.filed_at`, 'commitment_integrity');
   observe(s, `SELECT a.id FROM result_receipt a JOIN release r ON r.id=a.release_id JOIN case_file f ON f.id=r.case_id
     WHERE a.case_id<>r.case_id OR a.representative<>f.representative OR a.seal<>r.seal OR a.at<r.issued_at`,
   'receipt_integrity');
@@ -61,5 +75,6 @@ export function verifyDesk(s, actor, anchor) {
   for (const release of releases) {
     need(digest(JSON.parse(release.body)) === release.seal, 'release_integrity', '签发摘要不匹配');
   }
-  return { ...journal, materials: files.length, opinions: opinions.length, releases: releases.length };
+  return { ...journal, materials: files.length, opinions: opinions.length,
+    commitments: commitments.length, releases: releases.length };
 }

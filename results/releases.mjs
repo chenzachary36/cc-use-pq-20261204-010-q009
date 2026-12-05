@@ -31,7 +31,8 @@ export function publish(s, raw, ctx) {
   approvedFields(file, [], ctx.now);
   need(round.intake_ends <= ctx.now && ctx.now < round.review_ends, 'release_window', '收件结束后才可出具复核结论');
   closeDue(s, round.id, ctx.now);
-  need(!liveSeats(s, file.id, ctx.now).some((row) => row.phase !== 'filed'), 'review_open', '仍有实际获准办理的评阅席位');
+  need(!liveSeats(s, file.id, ctx.now).some((row) => !['filed', 'committed'].includes(row.phase)),
+    'review_open', '仍有实际获准办理的评阅席位');
   const prior = s.get('SELECT * FROM release WHERE case_id=? AND superseded_at IS NULL', file.id);
   need((prior?.id ?? null) === raw.predecessor && (!prior || prior.restricted_at !== null),
     'release_prior', '更正需要当前受限的原结论，不能跳过或分叉');
